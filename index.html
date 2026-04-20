@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>لعبة اكتشف أستراليا</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: black; }
+        
+        /* زر الخروج أعلى اليمين */
+        .btn-exit { position: absolute; top: 20px; right: 20px; width: 90px; z-index: 1000; cursor: pointer; transition: 0.3s; }
+        .btn-exit:hover { transform: scale(1.1); filter: drop-shadow(0 0 10px red); }
+
+        .scene { position: absolute; width: 100%; height: 100%; display: none; background-size: 100% 100%; background-repeat: no-repeat; flex-direction: column; align-items: center; justify-content: flex-start; }
+        .active { display: flex; }
+
+        /* نصوص باللون الأسود */
+        .q-box { color: black; font-size: 32px; font-weight: bold; background: rgba(255,255,255,0.85); padding: 20px 50px; border-radius: 50px; margin-top: 40px; border: 5px solid #f39c12; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+
+        /* زر ابدأ */
+        .start-wrap { margin-top: auto; margin-bottom: 100px; }
+        .btn-start { cursor: pointer; width: 280px; animation: pulse 2s infinite; transition: 0.3s; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        .game-zone { display: flex; flex-direction: column; align-items: center; justify-content: space-around; flex: 1; width: 100%; }
+        
+        /* حجم الظلال */
+        .shadow-slots { display: flex; gap: 50px; justify-content: center; align-items: center; }
+        .slot { width: 250px; height: 250px; display: flex; align-items: center; justify-content: center; border: 3px dashed rgba(0,0,0,0.2); border-radius: 20px; }
+        .slot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        /* حجم الاختيارات الكبير والأنيميشن */
+        .options-zone { display: flex; gap: 30px; justify-content: center; padding: 20px; background: rgba(255,255,255,0.3); border-radius: 20px; margin-bottom: 20px; }
+        .drag-item { width: 180px; height: 180px; cursor: grab; transition: 0.3s; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.3)); }
+        .drag-item:hover { transform: scale(1.1) translateY(-10px); }
+        .drag-item:active { cursor: grabbing; }
+
+        /* زر التالي أسفل اليمين */
+        .btn-next { position: absolute; bottom: 30px; right: 30px; width: 150px; cursor: pointer; transition: 0.3s; }
+        .btn-next:hover { transform: scale(1.1) rotate(5deg); }
+
+        .hidden { visibility: hidden; opacity: 0; }
+    </style>
+</head>
+<body>
+
+    <img src="استراليا/الصور/خروج.png" class="btn-exit" onclick="window.close()">
+
+    <div id="scene_start" class="scene active" style="background-image: url('استراليا/الصور/الخلفية.png');">
+        <h1 style="font-size: 65px; margin-top: 50px; color: black;">اكتشف أستراليا</h1>
+        <div class="start-wrap">
+            <img src="استراليا/الصور/ابدأ.png" class="btn-start" onclick="startGame()">
+        </div>
+    </div>
+
+    <div id="scene_game" class="scene" style="background-image: url('استراليا/الصور/المشاهد.png');">
+        <div id="q_text" class="q-box"></div>
+        <div class="game-zone">
+            <div id="shadow_area" class="shadow-slots"></div>
+            <div id="options_area" class="options-zone"></div>
+        </div>
+    </div>
+
+    <div id="scene_success" class="scene" style="background-image: url('استراليا/الصور/التعزيز.png');">
+        <img src="استراليا/الصور/التالي.png" class="btn-next" onclick="goNext()">
+    </div>
+
+    <audio id="snd_start" src="استراليا/الاصوات/ابدأ.wav"></audio>
+    <audio id="snd_correct" src="استراليا/الاصوات/احسنت.wav"></audio>
+    <audio id="snd_wrong" src="استراليا/الاصوات/حاول مرة اخرى.mp3"></audio>
+    <audio id="snd_goodjob" src="استراليا/الاصوات/good job.wav"></audio>
+    <audio id="snd_voice"></audio>
+
+    <script>
+        const imgPath = "استراليا/الصور/";
+        const audPath = "استراليا/الاصوات/";
+
+        let currentStep = 0;
+        const steps = [
+            {
+                voice: "ما هي اشهر اكلات استراليا.mp3", // مسافة قبل الـ .wav
+                text: "هي من اشهر اكلات استراليا",
+                shadows: [{id: "بافلوفا", img: "ظل البافلوفا.png"}],
+                options: ["بيتزا", "برجر", "بافلوفا"],
+                targetIds: ["بافلوفا"]
+            },
+            {
+                voice: "ما هي اشهر الحيوانات في استراليا.mp3", // ناقصة حرف التاء كما في صورتك
+                text: "هي اشهر الحيوانات في استراليا",
+                shadows: [{id: "الكوالا", img: "ظل الكوالا.png"}],
+                options: ["اسد", "فيل", "الكوالا"],
+                targetIds: ["الكوالا"]
+            },
+            {
+                voice: "ما هو الزي المعتاد في استراليا.mp3", // ناقصة حرف التاء
+                text: "ما هو الزي المعتاد في استراليا",
+                shadows: [{id: "تيشيرت", img: "ظل التيشيرت.png"}, {id: "شورت", img: "ظل شورت.png"}],
+                options: ["جاكيت", "تيشيرت", "شورت"],
+                targetIds: ["تيشيرت", "شورت"]
+            },
+            {
+                voice: "ما هي اشهر معالم استراليا.mp3", // مقطوعة
+                text: "ما هي اشهر معالم استراليا",
+                shadows: [{id: "دار اوبرا سيدني", img: "ظل دار اوبرا سيدني.png"}],
+                options: ["الاهرامات", "دار اوبرا سيدني"],
+                targetIds: ["دار اوبرا سيدني"]
+            },
+            {
+                voice: "من انا انا حيوان اضع ابني في جيبي.mp3", 
+                text: "انا حيوان اضع ابني في جيبي ؟",
+                shadows: [{id: "كانجرو", img: "ظل كانجرو.png"}],
+                options: ["اسد", "ميركات", "كانجرو"],
+                targetIds: ["كانجرو"]
+            }
+        ];
+
+        function startGame() {
+            document.getElementById('snd_start').play();
+            document.getElementById('scene_start').style.display = 'none';
+            document.getElementById('scene_game').style.display = 'flex';
+            loadLevel();
+        }
+
+        function loadLevel() {
+            const s = steps[currentStep];
+            document.getElementById('q_text').innerText = s.text;
+            
+            const v = document.getElementById('snd_voice');
+            v.src = audPath + s.voice;
+            v.play().catch(e => console.log("خطأ في تشغيل صوت السؤال، تأكدي من الاسم"));
+
+            // بناء الظلال
+            const sArea = document.getElementById('shadow_area');
+            sArea.innerHTML = '';
+            s.shadows.forEach(sh => {
+                sArea.innerHTML += `<div class="slot" ondrop="drop(event)" ondragover="allow(event)" data-id="${sh.id}">
+                    <img src="${imgPath + sh.img}" onerror="this.src='https://via.placeholder.com/150?text=Missing+Shadow'">
+                </div>`;
+            });
+
+            // بناء الاختيارات (صور الاختيارات)
+            const oArea = document.getElementById('options_area');
+            oArea.innerHTML = '';
+            s.options.forEach(opt => {
+                // ملاحظة: الكانجرو اسمه كاندرو.png حسب صورتك
+                oArea.innerHTML += `<img src="${imgPath + opt + '.png'}" class="drag-item" draggable="true" ondragstart="drag(event)" id="${opt}" onerror="this.src='${imgPath + opt + '.jpeg'}';">`;
+            });
+        }
+
+        function allow(ev) { ev.preventDefault(); }
+        function drag(ev) { ev.dataTransfer.setData("text", ev.target.id); }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const draggedId = ev.dataTransfer.getData("text");
+            const slot = ev.currentTarget;
+            const slotTargetId = slot.getAttribute('data-id');
+
+            if (draggedId === slotTargetId) {
+                // إجابة صحيحة: استبدال الظل بالصورة الحقيقية (بصيغة png أو jpeg)
+                slot.innerHTML = `<img src="${imgPath + draggedId + '.png'}" onerror="this.src='${imgPath + draggedId + '.jpeg'}';">`;
+                document.getElementById(draggedId).classList.add('hidden');
+                
+                // التحقق من اكتمال المرحلة
+                const s = steps[currentStep];
+                let allDone = true;
+                s.targetIds.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el && !el.classList.contains('hidden')) allDone = false;
+                });
+
+                if (allDone) {
+                    setTimeout(showWin, 600);
+                }
+            } else {
+                document.getElementById('snd_wrong').play();
+            }
+        }
+
+        function showWin() {
+            document.getElementById('snd_correct').play();
+            document.getElementById('snd_goodjob').play();
+            setTimeout(() => {
+                document.getElementById('scene_game').style.display = 'none';
+                document.getElementById('scene_success').style.display = 'flex';
+            }, 1200);
+        }
+
+        function goNext() {
+            currentStep++;
+            document.getElementById('scene_success').style.display = 'none';
+            if (currentStep < steps.length) {
+                document.getElementById('scene_game').style.display = 'flex';
+                loadLevel();
+            } else {
+                currentStep = 0;
+                document.getElementById('scene_start').style.display = 'flex';
+            }
+        }
+    </script>
+</body>
+</html>
